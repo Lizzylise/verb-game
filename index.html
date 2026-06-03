@@ -1,0 +1,155 @@
+
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:var(--font-sans);color:var(--color-text-primary)}
+#game{padding:1.25rem 0}
+#topbar{display:flex;align-items:center;justify-content:space-between;margin-bottom:1.25rem}
+#timer-wrap{display:flex;align-items:center;gap:8px}
+#timer{font-size:22px;font-weight:500;min-width:44px;text-align:right;font-variant-numeric:tabular-nums}
+#timer.urgent{color:#A32D2D}
+#score-wrap{display:flex;gap:12px}
+.stat{background:var(--color-background-secondary);border-radius:8px;padding:6px 14px;text-align:center}
+.stat-n{font-size:18px;font-weight:500}
+.stat-l{font-size:11px;color:var(--color-text-secondary);margin-top:1px}
+#msg{font-size:13px;color:var(--color-text-secondary);min-height:20px;margin-bottom:.75rem;text-align:center}
+#grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.card{background:var(--color-background-primary);border:0.5px solid var(--color-border-secondary);border-radius:10px;padding:0;height:62px;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:500;cursor:pointer;transition:background .12s,border-color .12s,transform .1s;user-select:none}
+.card:hover{background:var(--color-background-secondary);border-color:var(--color-border-primary)}
+.card.selected{background:#E6F1FB;border-color:#378ADD;color:#0C447C}
+.card.correct{background:#E1F5EE;border-color:#1D9E75;color:#085041;pointer-events:none}
+.card.wrong{background:#FCEBEB;border-color:#E24B4A;color:#A32D2D}
+.card.shake{animation:shake .3s}
+@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+#result{display:none;text-align:center;padding:2rem 1rem;background:var(--color-background-secondary);border-radius:var(--border-radius-lg);border:0.5px solid var(--color-border-tertiary)}
+#result-title{font-size:20px;font-weight:500;margin-bottom:.5rem}
+#result-sub{font-size:14px;color:var(--color-text-secondary);margin-bottom:1.25rem}
+#result-stats{display:flex;justify-content:center;gap:16px;margin-bottom:1.5rem}
+.rs{background:var(--color-background-primary);border:0.5px solid var(--color-border-tertiary);border-radius:8px;padding:.75rem 1.25rem;text-align:center;min-width:80px}
+.rs-n{font-size:22px;font-weight:500}
+.rs-l{font-size:11px;color:var(--color-text-secondary);margin-top:2px}
+#startbtn{background:var(--color-background-info);color:var(--color-text-info);border:none;border-radius:8px;padding:.6rem 1.5rem;font-size:14px;font-weight:500;cursor:pointer}
+#startbtn:hover{opacity:.85}
+</style>
+
+<div id="game">
+  <div id="topbar">
+    <div id="timer-wrap">
+      <i class="ti ti-clock" style="font-size:18px;color:var(--color-text-secondary)" aria-hidden="true"></i>
+      <span id="timer">60</span>
+      <span style="font-size:13px;color:var(--color-text-secondary)">秒</span>
+    </div>
+    <div id="score-wrap">
+      <div class="stat"><div class="stat-n" id="correct-n">0</div><div class="stat-l">配對成功</div></div>
+      <div class="stat"><div class="stat-n" id="wrong-n">0</div><div class="stat-l">答錯</div></div>
+    </div>
+  </div>
+  <div id="msg">點選一個原形動詞，再點選對應的過去式</div>
+  <div id="grid"></div>
+  <div id="result">
+    <div id="result-title"></div>
+    <div id="result-sub"></div>
+    <div id="result-stats">
+      <div class="rs"><div class="rs-n" id="r-correct">0</div><div class="rs-l">答對組</div></div>
+      <div class="rs"><div class="rs-n" id="r-wrong">0</div><div class="rs-l">答錯次</div></div>
+      <div class="rs"><div class="rs-n" id="r-time">0</div><div class="rs-l">剩餘秒</div></div>
+    </div>
+    <button id="startbtn" onclick="startGame()">再玩一次</button>
+  </div>
+</div>
+
+<script>
+const ALL_PAIRS = [
+  {base:'fly',past:'flew'},{base:'buy',past:'bought'},{base:'go',past:'went'},
+  {base:'get',past:'got'},{base:'run',past:'ran'},{base:'see',past:'saw'},
+  {base:'eat',past:'ate'},{base:'make',past:'made'},{base:'take',past:'took'},
+  {base:'read',past:'read'},{base:'know',past:'knew'},{base:'give',past:'gave'},
+  {base:'come',past:'came'},{base:'have',past:'had'},{base:'drink',past:'drank'},
+  {base:'meet',past:'met'},{base:'sleep',past:'slept'},{base:'write',past:'wrote'},
+  {base:'ride',past:'rode'},{base:'swim',past:'swam'}
+];
+
+let pairs,cards,selected,correctCount,wrongCount,timerVal,timerInterval,gameActive;
+
+function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+
+function startGame(){
+  document.getElementById('result').style.display='none';
+  document.getElementById('grid').style.display='grid';
+  document.getElementById('msg').style.display='block';
+  pairs=shuffle([...ALL_PAIRS]).slice(0,8);
+  selected=null;correctCount=0;wrongCount=0;timerVal=60;gameActive=true;
+  updateStats();
+  clearInterval(timerInterval);
+  const tEl=document.getElementById('timer');
+  tEl.textContent=timerVal;tEl.className='';
+  timerInterval=setInterval(()=>{
+    timerVal--;
+    tEl.textContent=timerVal;
+    if(timerVal<=10)tEl.className='urgent';
+    if(timerVal<=0){clearInterval(timerInterval);endGame(false)}
+  },1000);
+  renderGrid();
+  document.getElementById('msg').textContent='點選一個原形動詞，再點選對應的過去式';
+}
+
+function renderGrid(){
+  const grid=document.getElementById('grid');
+  grid.innerHTML='';
+  cards=[];
+  let items=[];
+  pairs.forEach((p,i)=>{
+    items.push({id:i,word:p.base,type:'base'});
+    items.push({id:i,word:p.past,type:'past'});
+  });
+  shuffle(items);
+  items.forEach(item=>{
+    const el=document.createElement('div');
+    el.className='card';el.textContent=item.word;
+    el.dataset.id=item.id;el.dataset.type=item.type;
+    el.addEventListener('click',()=>onCardClick(el,item));
+    grid.appendChild(el);cards.push(el);
+  });
+}
+
+function onCardClick(el,item){
+  if(!gameActive||el.classList.contains('correct')||el.classList.contains('wrong'))return;
+  if(selected===el){el.classList.remove('selected');selected=null;return}
+  if(!selected){el.classList.add('selected');selected={el,item};return}
+  const prev=selected;selected=null;
+  const sameId=prev.item.id===item.id;
+  const diffType=prev.item.type!==item.type;
+  if(sameId&&diffType){
+    prev.el.classList.remove('selected');prev.el.classList.add('correct');
+    el.classList.add('correct');correctCount++;
+    updateStats();
+    document.getElementById('msg').textContent='正確！';
+    if(correctCount===pairs.length){clearInterval(timerInterval);endGame(true)}
+  } else {
+    prev.el.classList.remove('selected');prev.el.classList.add('wrong');el.classList.add('wrong');
+    wrongCount++;updateStats();
+    document.getElementById('msg').textContent='再想想～';
+    setTimeout(()=>{prev.el.classList.remove('wrong');el.classList.remove('wrong')},600);
+  }
+}
+
+function updateStats(){
+  document.getElementById('correct-n').textContent=correctCount;
+  document.getElementById('wrong-n').textContent=wrongCount;
+}
+
+function endGame(won){
+  gameActive=false;
+  document.getElementById('grid').style.display='none';
+  document.getElementById('msg').style.display='none';
+  const r=document.getElementById('result');
+  r.style.display='block';
+  document.getElementById('result-title').textContent=won?'全部完成！':'時間到！';
+  const star=correctCount>=7?'太厲害了！':correctCount>=5?'不錯！繼續加油':correctCount>=3?'還差一點，再練習看看':'多練幾次就會記住了';
+  document.getElementById('result-sub').textContent=star;
+  document.getElementById('r-correct').textContent=correctCount;
+  document.getElementById('r-wrong').textContent=wrongCount;
+  document.getElementById('r-time').textContent=Math.max(0,timerVal);
+}
+
+startGame();
+</script>
